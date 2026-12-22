@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Makan Titik</title>
+<style>
+  body { margin:0; overflow:hidden; font-family:system-ui,sans-serif; background:#eef6f8; color:#12343b }
+  canvas { display:block; touch-action:none }
+  #menu { position:fixed; inset:0; display:grid; place-content:center; gap:12px; text-align:center; background:#eef6f8ee }
+  #menu[hidden] { display:none }
+  input, button { font:inherit; font-size:18px; padding:12px 16px; border-radius:8px; border:2px solid #12343b }
+  button { background:#12343b; color:#fff }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<form id="menu">
+  <h1>Makan Titik</h1>
+  <p id="info">Gerakkan mouse atau jari untuk bergerak.</p>
+  <input id="nama" maxlength="12" placeholder="Nama kamu">
+  <button>Main</button>
+</form>
+<script>
+const c = document.getElementById("c"), g = c.getContext("2d");
+let ws, id, luas = 2000, dunia = { p: [], f: [] }, arah = 0, terkirim = null;
+const resize = () => { c.width = innerWidth; c.height = innerHeight; };
+addEventListener("resize", resize); resize();
+addEventListener("pointermove", (e) => arah = Math.atan2(e.clientY - c.height / 2, e.clientX - c.width / 2));
+addEventListener("pointerdown", (e) => arah = Math.atan2(e.clientY - c.height / 2, e.clientX - c.width / 2));
+
+menu.onsubmit = (e) => {
+  e.preventDefault();
+  if (ws) ws.onclose = null, ws.close();
+  const q = new URLSearchParams(location.search);
+  q.set("nama", nama.value || "Anonim");
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?${q}`);
+  terkirim = null;
+  menu.hidden = true;
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === "halo") id = m.id, luas = m.luas;
+    if (m.t === "dunia") dunia = m;
+    if (m.t === "mati") info.textContent = "Kamu dimakan. Coba lagi!";
+  };
+  ws.onclose = () => {
+    if (!info.textContent.startsWith("Kamu")) info.textContent = "Koneksi terputus atau room penuh.";
+    menu.hidden = false;
+  };
+};
+
+// Kirim arah maksimal 10x per detik, hanya jika berubah (hemat kuota)
+setInterval(() => {
+  if (ws?.readyState === 1 && (terkirim === null || Math.abs(arah - terkirim) > 0.05))
+    ws.send(JSON.stringify({ a: terkirim = arah }));
+}, 100);
+
+function bulat(x, y, r, warna) {
+  g.fillStyle = warna; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+(function gambar() {
+  g.clearRect(0, 0, c.width, c.height);
+  const aku = dunia.p.find((p) => p[0] === id);
+  g.save();
+  g.translate(c.width / 2 - (aku ? aku[3] : luas / 2), c.height / 2 - (aku ? aku[4] : luas / 2));
+  g.strokeStyle = "#12343b"; g.lineWidth = 6; g.strokeRect(0, 0, luas, luas);
+  for (const [x, y] of dunia.f) bulat(x, y, 5, "#e0567a");
+  g.textAlign = "center"; g.font = "14px system-ui";
+  for (const [, n, w, x, y, r] of dunia.p) {
+    bulat(x, y, r, w);
+    g.fillStyle = "#12343b"; g.fillText(n, x, y - r - 6);
+  }
+  g.restore();
+  g.textAlign = "left"; g.fillStyle = "#12343b"; g.font = "16px system-ui";
+  [...dunia.p].sort((a, b) => b[5] - a[5]).slice(0, 5)
+    .forEach((p, i) => g.fillText(`${i + 1}. ${p[1]}  ${p[5]}`, 12, 24 + i * 22));
+  requestAnimationFrame(gambar);
+})();
+</script>
+</body>
+</html>
